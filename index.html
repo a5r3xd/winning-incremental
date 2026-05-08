@@ -1,0 +1,349 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Winning Incremental</title>
+<style>
+    body {
+        margin: 0;
+        background-color: black;
+        color: white;
+        font-family: Arial, sans-serif;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        height: 100vh;
+    }
+
+    #tabs {
+        margin-top: 10px;
+        display: flex;
+        gap: 10px;
+    }
+
+    .tab-btn {
+        padding: 6px 12px;
+        background: black;
+        border: 1px solid white;
+        color: white;
+        cursor: pointer;
+    }
+
+    #main-tab, #wins-tab {
+        margin-top: 20px;
+        text-align: center;
+    }
+
+    #skill {
+        font-size: 2em;
+        margin-bottom: 20px;
+    }
+
+    #win-message {
+        border: 2px solid white;
+        background: black;
+        color: yellow;
+        padding: 20px;
+        display: none;
+        text-align: center;
+        margin-bottom: 20px;
+    }
+
+    #wins-tab {
+        display: none;
+        border: 1px solid white;
+        padding: 20px;
+        color: yellow;
+    }
+
+    #main-upgrade, #d2-upgrade {
+        margin-top: 10px;
+        border: 1px solid white;
+        padding: 10px;
+        display: none;
+    }
+
+    #difficulty-manipulator {
+        margin-top: 15px;
+        border: 1px solid white;
+        padding: 10px;
+        color: white;
+    }
+
+    #wp-upgrade {
+        margin-top: 15px;
+        border: 1px solid white;
+        padding: 10px;
+        color: yellow;
+    }
+
+    button {
+        margin-top: 10px;
+        padding: 8px;
+        background: black;
+        color: white;
+        border: 1px solid white;
+        cursor: pointer;
+    }
+
+    #progress-container {
+        position: fixed;
+        bottom: 0;
+        left: 0;
+        width: 100%;
+        height: 30px;
+        background-color: #222;
+    }
+
+    #progress-bar {
+        height: 100%;
+        width: 0%;
+        background-color: yellow;
+        transition: width 0.15s linear;
+    }
+
+    #progress-text {
+        position: absolute;
+        width: 100%;
+        height: 100%;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        color: white;
+        font-weight: bold;
+        pointer-events: none;
+    }
+</style>
+</head>
+<body>
+
+<div id="tabs">
+    <button class="tab-btn" onclick="switchTab('main')">Main</button>
+    <button class="tab-btn" onclick="switchTab('wins')">Wins</button>
+</div>
+
+<div id="main-tab">
+    <div id="skill">Skill: 0</div>
+
+    <div id="main-upgrade">
+        <div style="color:yellow">Skill Upgrade (x2 gain)</div>
+        <div>Cost: <span id="upg-cost">5</span> skill</div>
+        <button onclick="buyUpgrade()">Buy Upgrade</button>
+        <div>Level: <span id="upg-level">0</span></div>
+    </div>
+
+    <div id="d2-upgrade">
+        <div style="color:yellow">D2 Upgrade (+10 base/sec)</div>
+        <div>Cost: 1000 skill (once)</div>
+        <button onclick="buyD2Upgrade()">Buy D2 Upgrade</button>
+    </div>
+
+    <div id="win-message">
+        You won difficulty <span id="won-diff">0</span>!
+        <br>
+        Reward: <span id="win-reward">1</span> WP
+        <br>
+        <button onclick="collectWin()">Reset & Claim Win</button>
+    </div>
+</div>
+
+<div id="wins-tab">
+    <h3>Wins Tab</h3>
+
+    <div>Win Points: <span id="win-points">0</span></div>
+    <div>Highest Difficulty Beaten: <span id="highest-diff">0</span></div>
+
+    <br>
+
+    <div id="difficulty-manipulator">
+        <div><b>Difficulty Manipulator</b></div>
+        <button onclick="changeDiff(-1)">⬅</button>
+        <span>Selected Difficulty: <span id="selected-diff">0</span></span>
+        <button onclick="changeDiff(1)">➡</button>
+        <div>Skill Required: <span id="diff-goal">10</span></div>
+        <button onclick="restartGame()">Restart game and apply difficulty</button>
+    </div>
+
+    <div id="wp-upgrade">
+        <div><b>WP Upgrade</b></div>
+        <div>Cost: <span id="wp-cost">1</span> WP</div>
+        <button onclick="buyWPUpgrade()">Buy WP Upgrade</button>
+        <div>Level: <span id="wp-level">0</span></div>
+        <div>Base Skill Gain: +<span id="wp-gain">0</span>/sec</div>
+    </div>
+
+</div>
+
+<div id="progress-container">
+    <div id="progress-bar"></div>
+    <div id="progress-text">Progress to win: 0%</div>
+</div>
+
+<script>
+let skill = 0;
+let winPoints = 0;
+
+let highestBeat = 0;
+
+let activeDiff = 0;
+let selectedDiff = 0;
+
+let won = false;
+
+let upgLevel = 0;
+let upgCost = 5;
+let skillMult = 1;
+
+let wpLevel = 0;
+let wpCost = 1;
+
+let d2Bonus = 0;
+let d2Bought = false;
+
+function requiredSkill(diff){
+    if(diff===0) return 10;
+    if(diff===1) return 1000;
+    if(diff===2) return 1000000;
+    return 1000000;
+}
+
+function switchTab(t){
+    if(t==='wins' && winPoints<=0){
+        alert("Wins tab locked. Win once.");
+        return;
+    }
+    document.getElementById('main-tab').style.display=(t==='main')?'block':'none';
+    document.getElementById('wins-tab').style.display=(t==='wins')?'block':'none';
+    updateUI();
+}
+
+function winReward(diff){
+    if(diff===2) return 20;
+    if(diff===1) return 5;
+    return 1;
+}
+
+function updateUI(){
+    let req=requiredSkill(activeDiff);
+
+    document.getElementById("skill").textContent="Skill: "+Math.floor(skill);
+
+    document.getElementById("main-upgrade").style.display=(activeDiff>=1&&!won)?"block":"none";
+
+    document.getElementById("d2-upgrade").style.display=(activeDiff>=2&&!won&&!d2Bought)?"block":"none";
+
+    // PROGRESS CALC (LINEAR OR LOG)
+    let percent;
+
+    if(activeDiff>=2){
+        percent = (Math.log(skill+1)/Math.log(req+1))*100;
+    } else {
+        percent = (skill/req)*100;
+    }
+
+    percent = Math.min(100, Math.max(0, Math.round(percent*10)/10));
+
+    document.getElementById("progress-bar").style.width=percent+"%";
+    document.getElementById("progress-text").textContent="Progress to win: "+percent+"%";
+
+    if(skill>=req&&!won){
+        won=true;
+        document.getElementById("win-message").style.display="block";
+        document.getElementById("skill").style.display="none";
+        document.getElementById("won-diff").textContent=activeDiff;
+        document.getElementById("win-reward").textContent=winReward(activeDiff);
+    }
+
+    document.getElementById("win-points").textContent=winPoints;
+    document.getElementById("highest-diff").textContent=highestBeat;
+
+    document.getElementById("selected-diff").textContent=selectedDiff;
+    document.getElementById("diff-goal").textContent=requiredSkill(selectedDiff);
+
+    document.getElementById("upg-cost").textContent=upgCost;
+    document.getElementById("upg-level").textContent=upgLevel;
+
+    document.getElementById("wp-cost").textContent=wpCost;
+    document.getElementById("wp-level").textContent=wpLevel;
+
+    document.getElementById("wp-gain").textContent=(wpLevel*0.1).toFixed(1);
+}
+
+setInterval(()=>{
+    if(!won){
+        let req=requiredSkill(activeDiff);
+        let base=1+wpLevel*0.1+d2Bonus;
+        let gain=(base*skillMult)/10;
+        skill+=gain;
+        if(skill>req)skill=req;
+    }
+    updateUI();
+},100);
+
+function buyUpgrade(){
+    if(activeDiff>=1&&skill>=upgCost&&!won){
+        skill-=upgCost;
+        skillMult*=2;
+        upgLevel++;
+        upgCost*=3;
+    }
+}
+
+function buyD2Upgrade(){
+    if(activeDiff>=2&&!d2Bought&&skill>=1000){
+        skill-=1000;
+        d2Bonus+=10;
+        d2Bought=true;
+    }
+}
+
+function buyWPUpgrade(){
+    if(wpLevel<10&&winPoints>=wpCost){
+        winPoints-=wpCost;
+        wpLevel++;
+        wpCost++;
+    }
+}
+
+function collectWin(){
+    let r=winReward(activeDiff);
+    winPoints+=r;
+
+    if(activeDiff>highestBeat) highestBeat=activeDiff;
+
+    resetRun();
+    updateUI();
+}
+
+function resetRun(){
+    skill=0;
+    won=false;
+
+    upgLevel=0;
+    upgCost=5;
+    skillMult=1;
+
+    d2Bought=false;
+
+    document.getElementById("win-message").style.display="none";
+    document.getElementById("skill").style.display="block";
+}
+
+function changeDiff(v){
+    let max=highestBeat+1;
+    selectedDiff=Math.max(0,Math.min(Math.min(2,max),selectedDiff+v));
+    updateUI();
+}
+
+function restartGame(){
+    activeDiff=selectedDiff;
+    resetRun();
+    updateUI();
+}
+
+switchTab('main');
+updateUI();
+</script>
+
+</body>
+</html>
